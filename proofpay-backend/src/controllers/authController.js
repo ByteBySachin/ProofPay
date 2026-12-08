@@ -1,7 +1,7 @@
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
-const nodemailer = require("nodemailer");
+const { Resend } = require("resend");
 const User = require("../models/User");
 const Business = require("../models/Business");
 const PendingRegistration = require("../models/PendingRegistration");
@@ -16,18 +16,26 @@ const hashOtp = (otp) => {
   return crypto.createHmac("sha256", secret).update(otp).digest("hex");
 };
 const sendOtpEmail = async (email, otp) => {
-  const { EMAIL_USER, EMAIL_APP_PASSWORD } = process.env;
-  if (!EMAIL_USER || !EMAIL_APP_PASSWORD) throw new Error("Email service is not configured");
-  const transporter = nodemailer.createTransport({
-    service: "gmail",
-    auth: { user: EMAIL_USER, pass: EMAIL_APP_PASSWORD },
-  });
-  await transporter.sendMail({
-    from: `ProofPay <${EMAIL_USER}>`, to: email,
+  const { RESEND_API_KEY, EMAIL_FROM } = process.env;
+
+  if (!RESEND_API_KEY || !EMAIL_FROM) {
+    throw new Error("Resend email service is not configured");
+  }
+
+  const resend = new Resend(RESEND_API_KEY);
+  const { data, error } = await resend.emails.send({
+    from: `ProofPay <${EMAIL_FROM}>`,
+    to: [email],
     subject: "Verify your ProofPay email",
     text: `Your ProofPay verification code is ${otp}. It expires in 5 minutes. Do not share it with anyone.`,
     html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:28px;color:#0f172a"><h2>Verify your email</h2><p>Use this code to finish creating your ProofPay account:</p><div style="font-size:32px;font-weight:700;letter-spacing:8px;padding:18px 0;color:#2563eb">${otp}</div><p>This code expires in 5 minutes. Do not share it with anyone.</p></div>`,
   });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  console.log("ProofPay OTP email sent:", data.id);
 };
 
 const signup = async (req, res) => {
