@@ -117,7 +117,8 @@ export default function CustomersPage() {
 
   function handleChange(event) {
     const { name, value } = event.target
-    setForm((previous) => ({ ...previous, [name]: value }))
+    const nextValue = name === 'phone' ? value.replace(/\D/g, '').slice(0, 10) : value
+    setForm((previous) => ({ ...previous, [name]: nextValue }))
   }
 
   async function handleSubmit(event) {
@@ -134,8 +135,18 @@ export default function CustomersPage() {
       return
     }
 
-    if (!/^[0-9+\s()-]{8,16}$/.test(phone)) {
-      setError('Please enter a valid phone number.')
+    if (!/^[0-9]{10}$/.test(phone)) {
+      setError('Phone number must contain exactly 10 digits.')
+      return
+    }
+
+    if (!/^[A-Za-z ]+$/.test(name)) {
+      setError('Customer name must contain letters and spaces only.')
+      return
+    }
+
+    if (!/^[A-Za-z ]+$/.test(city)) {
+      setError('City must contain letters and spaces only.')
       return
     }
 
@@ -461,6 +472,8 @@ export default function CustomersPage() {
                   value={form.name}
                   onChange={handleChange}
                   placeholder="e.g. Ramesh Trading Co"
+                  maxLength={50}
+                  autoComplete="off"
                   className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
@@ -475,6 +488,10 @@ export default function CustomersPage() {
                     value={form.phone}
                     onChange={handleChange}
                     placeholder="e.g. 9876543210"
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    autoComplete="tel"
                     className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                   />
                 </div>
@@ -488,6 +505,8 @@ export default function CustomersPage() {
                     value={form.city}
                     onChange={handleChange}
                     placeholder="e.g. Mumbai"
+                    maxLength={50}
+                    autoComplete="address-level2"
                     className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                   />
                 </div>
