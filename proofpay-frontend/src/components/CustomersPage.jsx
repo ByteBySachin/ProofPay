@@ -117,7 +117,14 @@ export default function CustomersPage() {
 
   function handleChange(event) {
     const { name, value } = event.target
-    const nextValue = name === 'phone' ? value.replace(/\D/g, '').slice(0, 10) : value
+    let nextValue = value
+
+    if (name === 'phone') {
+      nextValue = value.replace(/\D/g, '').slice(0, 10)
+    } else if (name === 'name' || name === 'city') {
+      nextValue = value.replace(/[^A-Za-z ]/g, '').slice(0, 50)
+    }
+
     setForm((previous) => ({ ...previous, [name]: nextValue }))
   }
 
@@ -472,6 +479,7 @@ export default function CustomersPage() {
                   value={form.name}
                   onChange={handleChange}
                   placeholder="e.g. Ramesh Trading Co"
+                  maxLength={50}
                   className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
               </div>
