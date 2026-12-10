@@ -59,17 +59,38 @@ const createCustomer = async (req, res) => {
     const businessId = req.businessId;
     const { name, phone, email, city } = req.body;
 
-    if (!name || !name.trim()) {
+    if (typeof name !== "string" || !name.trim()) {
       return res.status(400).json({
         success: false,
         message: "Customer name is required",
       });
     }
 
-    if (!phone || !phone.trim()) {
+    if (!/^[A-Za-z ]+$/.test(name.trim())) {
       return res.status(400).json({
         success: false,
-        message: "Customer phone number is required",
+        message: "Customer name must contain letters and spaces only",
+      });
+    }
+
+    if (typeof phone !== "string" || !/^\\d{10}$/.test(phone.trim())) {
+      return res.status(400).json({
+        success: false,
+        message: "Phone number must contain exactly 10 digits",
+      });
+    }
+
+    if (typeof city !== "string" || !city.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "City is required",
+      });
+    }
+
+    if (!/^[A-Za-z ]+$/.test(city.trim())) {
+      return res.status(400).json({
+        success: false,
+        message: "City must contain letters and spaces only",
       });
     }
 
@@ -127,10 +148,50 @@ const updateCustomer = async (req, res) => {
       });
     }
 
-    if (name) customer.name = name.trim();
-    if (phone) customer.phone = phone.trim();
+    const nextName = name !== undefined ? name : customer.name;
+    const nextPhone = phone !== undefined ? phone : customer.phone;
+    const nextCity = city !== undefined ? city : customer.city;
+
+    if (typeof nextName !== "string" || !nextName.trim() || !/^[A-Za-z ]+$/.test(nextName.trim())) {
+      return res.status(400).json({
+        success: false,
+        message: "Customer name must contain letters and spaces only",
+      });
+    }
+
+    if (typeof nextPhone !== "string" || !/^\\d{10}$/.test(nextPhone.trim())) {
+      return res.status(400).json({
+        success: false,
+        message: "Phone number must contain exactly 10 digits",
+      });
+    }
+
+    if (typeof nextCity !== "string" || !nextCity.trim() || !/^[A-Za-z ]+$/.test(nextCity.trim())) {
+      return res.status(400).json({
+        success: false,
+        message: "City must contain letters and spaces only",
+      });
+    }
+
+    if (phone !== undefined && phone.trim() !== customer.phone) {
+      const existing = await Customer.findOne({
+        businessId,
+        phone: phone.trim(),
+        _id: { $ne: customer._id },
+      });
+
+      if (existing) {
+        return res.status(409).json({
+          success: false,
+          message: "A customer with this phone number already exists for your business",
+        });
+      }
+    }
+
+    customer.name = nextName.trim();
+    customer.phone = nextPhone.trim();
+    customer.city = nextCity.trim();
     if (email !== undefined) customer.email = email.trim().toLowerCase();
-    if (city !== undefined) customer.city = city.trim();
 
     await customer.save();
 
