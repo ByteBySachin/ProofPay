@@ -94,6 +94,21 @@ const createCustomer = async (req, res) => {
       });
     }
 
+    if (email !== undefined && email !== null && typeof email !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Email must be a valid string",
+      });
+    }
+
+    const cleanEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter a valid email address",
+      });
+    }
+
     // Check duplicate phone for this business
     const existing = await Customer.findOne({
       businessId,
@@ -111,7 +126,7 @@ const createCustomer = async (req, res) => {
       businessId,
       name: name.trim(),
       phone: phone.trim(),
-      email: email ? email.trim().toLowerCase() : "",
+      email: cleanEmail,
       city: city ? city.trim() : "",
       outstanding: 0,
     });
@@ -173,6 +188,21 @@ const updateCustomer = async (req, res) => {
       });
     }
 
+    if (email !== undefined && email !== null && typeof email !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Email must be a valid string",
+      });
+    }
+
+    const cleanEmail = typeof email === "string" ? email.trim().toLowerCase() : customer.email;
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter a valid email address",
+      });
+    }
+
     if (phone !== undefined && phone.trim() !== customer.phone) {
       const existing = await Customer.findOne({
         businessId,
@@ -191,7 +221,7 @@ const updateCustomer = async (req, res) => {
     customer.name = nextName.trim();
     customer.phone = nextPhone.trim();
     customer.city = nextCity.trim();
-    if (email !== undefined) customer.email = email.trim().toLowerCase();
+    customer.email = cleanEmail;
 
     await customer.save();
 
