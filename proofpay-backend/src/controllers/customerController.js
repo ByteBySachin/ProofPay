@@ -73,7 +73,7 @@ const createCustomer = async (req, res) => {
       });
     }
 
-    if (typeof phone !== "string" || !/^\\d{10}$/.test(phone.trim())) {
+    if (typeof phone !== "string" || !/^[0-9]{10}$/.test(phone.trim())) {
       return res.status(400).json({
         success: false,
         message: "Phone number must contain exactly 10 digits",
@@ -159,7 +159,7 @@ const updateCustomer = async (req, res) => {
       });
     }
 
-    if (typeof nextPhone !== "string" || !/^\\d{10}$/.test(nextPhone.trim())) {
+    if (typeof nextPhone !== "string" || !/^[0-9]{10}$/.test(nextPhone.trim())) {
       return res.status(400).json({
         success: false,
         message: "Phone number must contain exactly 10 digits",
