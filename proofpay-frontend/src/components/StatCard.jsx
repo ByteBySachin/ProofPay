@@ -6,20 +6,20 @@ export default function StatCard({
   color = 'bg-blue-50 text-blue-600',
 }) {
   return (
-    <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+    <article className="pp-stat-card">
       <div className="flex items-start justify-between gap-3">
-        <p className="text-sm font-medium text-slate-500">{title}</p>
+        <p className="pp-stat-label">{title}</p>
 
-        <div className={`rounded-xl p-3 ${color}`}>
-          <Icon size={21} />
+        <div className={`pp-stat-icon ${color}`}>
+          <Icon size={20} />
         </div>
       </div>
 
-      <h2 className="mt-4 break-words text-[26px] font-bold tracking-tight text-slate-900">
+      <h2 className="mt-4 pp-stat-value">
         {amount}
       </h2>
 
-      <p className="mt-2 text-[13px] text-slate-500">{subtitle}</p>
+      <p className="mt-2 pp-stat-description">{subtitle}</p>
     </article>
   )
 }
