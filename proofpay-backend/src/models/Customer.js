@@ -18,7 +18,7 @@ const customerSchema = new mongoose.Schema(
       type: String,
       required: [true, "Phone number is required"],
       trim: true,
-      match: [/^\\d{10}$/, "Phone number must contain exactly 10 digits"],
+      match: [/^[0-9]{10}$/, "Phone number must contain exactly 10 digits"],
     },
     email: {
       type: String,
