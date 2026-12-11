@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
-  Bell,
   CalendarDays,
   CheckCircle2,
   CircleAlert,
@@ -105,7 +103,7 @@ function EmptyChart({ hasData }) {
   )
 }
 
-export default function DashboardPage({ onNavigate }) {
+export default function DashboardPage({ onNavigate, userName = 'there' }) {
   const [summary, setSummary] = useState(null)
   const [invoices, setInvoices] = useState([])
   const [loading, setLoading] = useState(true)
@@ -215,8 +213,8 @@ export default function DashboardPage({ onNavigate }) {
     <div className="space-y-5 pb-6">
       <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-sm text-slate-500">Here’s what’s happening with your business today.</p>
-          <p className="mt-1 text-xs text-slate-400">Your workspace at a glance</p>
+          <h2 className="text-[28px] font-bold tracking-tight text-slate-900 sm:text-[30px]">Good {new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 17 ? 'afternoon' : 'evening'}, {userName.split(' ')[0]}</h2>
+          <p className="mt-1 text-sm text-slate-500">Here’s what’s happening with your business today.</p>
         </div>
         <button
           type="button"
