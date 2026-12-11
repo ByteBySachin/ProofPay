@@ -267,7 +267,7 @@ function App() {
 
               <h1 className="text-[22px] sm:text-[26px] font-bold text-slate-900 tracking-tight">
                 {activePage === 'Dashboard'
-                  ? `${getGreeting()}, ${userName.split(' ')[0]}`
+                  ? 'Overview'
                   : activePage === 'View Profile'
                   ? 'My Profile'
                   : activePage}
@@ -380,7 +380,7 @@ function App() {
         </header>
 
         {activePage === 'Dashboard' ? (
-          <DashboardPage onNavigate={navigate} />
+          <DashboardPage onNavigate={navigate} userName={userName} />
         ) : activePage === 'Customers' ? (
           <CustomersPage />
         ) : activePage === 'Invoices' ? (
