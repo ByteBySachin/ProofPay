@@ -47,7 +47,11 @@ const dateLabel = (value) => {
 }
 
 const titleCase = (value = '') =>
-  String(value).replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
+  String(value)
+    .replaceAll('_', ' ')
+    .split(' ')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ')
 
 function MetricCard({ label, value, note, icon: Icon, tone = 'blue' }) {
   const tones = {
@@ -74,7 +78,7 @@ function MetricCard({ label, value, note, icon: Icon, tone = 'blue' }) {
 }
 
 function StatusPill({ status }) {
-  const key = String(status || '').toLowerCase().replace(/_/g, ' ')
+  const key = String(status || '').toLowerCase().replaceAll('_', ' ')
   const styles = key.includes('paid') || key === 'success'
     ? 'bg-emerald-50 text-emerald-700'
     : key.includes('overdue') || key.includes('failed')
@@ -154,7 +158,7 @@ export default function DashboardPage({ onNavigate, userName = 'there' }) {
       }
     }
 
-    loadDashboard()
+    void loadDashboard()
     return () => controller.abort()
   }, [onNavigate])
 
