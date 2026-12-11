@@ -7,58 +7,25 @@ import DocumentsPage from './components/DocumentsPage'
 import GeneralSettingsPage from './components/GeneralSettingsPage'
 import ProfileSettingsPage from './components/ProfileSettingsPage'
 import PaymentsPage from './components/PaymentsPage'
+import DashboardPage from './components/DashboardPage'
 import LandingPage from './components/LandingPage'
 import LoginPage from './components/LoginPage'
 import SignupPage from './components/SignupPage'
-import { useEffect, useMemo, useState, useCallback } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Bell,
   Search,
-  Users,
-  FileText,
-  Wallet,
-  TrendingUp,
-  Plus,
-  ArrowUpRight,
-  CalendarDays,
-  ArrowDownRight,
   Download,
   Menu,
   X,
-  Loader2,
-  AlertCircle,
-  Inbox,
   UserRound,
   Settings,
   LogOut,
 } from 'lucide-react'
 
 import Sidebar from './components/Sidebar'
-import StatCard from './components/StatCard'
 import AccountSettingsPage from './components/AccountSettingsPage'
 import { useProfile } from './context/ProfileContext'
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001'
-
-const formatCurrency = (amount) =>
-  new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 0,
-  }).format(amount ?? 0)
-
-function formatDate(dateStr) {
-  if (!dateStr) return '—'
-  try {
-    return new Date(dateStr).toLocaleDateString('en-IN', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    })
-  } catch {
-    return '—'
-  }
-}
 
 function getInitials(name) {
   if (!name) return '?'
@@ -76,341 +43,6 @@ function getGreeting() {
   if (hour < 12) return 'Good morning'
   if (hour < 17) return 'Good afternoon'
   return 'Good evening'
-}
-
-function Dashboard({ onNavigate }) {
-  const [summary, setSummary] = useState(null)
-  const [invoices, setInvoices] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    let cancelled = false
-
-    async function fetchDashboard() {
-      const token = localStorage.getItem('proofpay_token')
-      if (!token) {
-        setError('Not authenticated')
-        setLoading(false)
-        return
-      }
-
-      const headers = { Authorization: `Bearer ${token}` }
-
-      try {
-        const [summaryRes, invoicesRes] = await Promise.all([
-          fetch(`${API_BASE_URL}/api/dashboard/summary`, { headers }),
-          fetch(`${API_BASE_URL}/api/dashboard/recent-invoices`, { headers }),
-        ])
-
-        // Handle 401 for either
-        if (summaryRes.status === 401 || invoicesRes.status === 401) {
-          localStorage.removeItem('proofpay_token')
-          localStorage.removeItem('proofpay_user')
-          if (!cancelled) {
-            onNavigate('Login')
-          }
-          return
-        }
-
-        const summaryData = await summaryRes.json().catch(() => ({}))
-        const invoicesData = await invoicesRes.json().catch(() => ({}))
-
-        if (!cancelled) {
-          if (summaryData.success && summaryData.data) {
-            setSummary(summaryData.data)
-          } else {
-            setSummary({
-              totalInvoiced: 0,
-              totalReceived: 0,
-              outstanding: 0,
-              invoiceCount: 0,
-              overdueCount: 0,
-            })
-          }
-
-          if (invoicesData.success && Array.isArray(invoicesData.data)) {
-            setInvoices(invoicesData.data)
-          } else {
-            setInvoices([])
-          }
-        }
-      } catch {
-        if (!cancelled) setError('Unable to load dashboard data. Check that the backend is running.')
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    }
-
-    fetchDashboard()
-    return () => { cancelled = true }
-  }, [onNavigate])
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <Loader2 size={28} className="animate-spin text-blue-600" />
-        <span className="ml-3 text-sm text-slate-500">Loading dashboard…</span>
-      </div>
-    )
-  }
-
-  if (error) {
-    return (
-      <div className="mx-auto max-w-md rounded-2xl border border-red-200 bg-red-50 p-6 text-center">
-        <AlertCircle size={28} className="mx-auto text-red-500" />
-        <p className="mt-3 text-sm text-red-700">{error}</p>
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="mt-4 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-700"
-        >
-          Retry
-        </button>
-      </div>
-    )
-  }
-
-  const totalInvoiced = summary?.totalInvoiced ?? 0
-  const totalReceived = summary?.totalReceived ?? 0
-  const outstanding = summary?.outstanding ?? 0
-  const overdueCount = summary?.overdueCount ?? 0
-
-  return (
-    <>
-      <section className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          title="Total Invoiced"
-          amount={formatCurrency(totalInvoiced)}
-          subtitle="All recorded invoices"
-          icon={FileText}
-          color="bg-blue-50 text-blue-600"
-        />
-
-        <StatCard
-          title="Payments Received"
-          amount={formatCurrency(totalReceived)}
-          subtitle="Recorded payments"
-          icon={Wallet}
-          color="bg-emerald-50 text-emerald-600"
-        />
-
-        <StatCard
-          title="Outstanding"
-          amount={formatCurrency(outstanding)}
-          subtitle="Balance yet to be collected"
-          icon={TrendingUp}
-          color="bg-orange-50 text-orange-600"
-        />
-
-        <StatCard
-          title="Overdue Invoices"
-          amount={String(overdueCount)}
-          subtitle="Require payment follow-up"
-          icon={Users}
-          color="bg-rose-50 text-rose-600"
-        />
-      </section>
-
-      <section className="mb-8 grid gap-6 xl:grid-cols-3">
-        <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 xl:col-span-2">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-[18px] font-semibold text-slate-900">
-                Recent Invoices
-              </h2>
-              <p className="mt-1 text-sm text-slate-500">
-                Track your latest customer invoices.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('Invoices')}
-              className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700"
-            >
-              <Plus size={17} />
-              Create Invoice
-            </button>
-          </div>
-
-          <InvoiceTable invoices={invoices} />
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <h2 className="text-[18px] font-semibold text-slate-900">Quick Actions</h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Common business operations.
-          </p>
-
-          <div className="mt-5 space-y-3">
-            <QuickAction
-              icon={Users}
-              label="Add Customer"
-              color="text-blue-600"
-              onClick={() => onNavigate('Customers')}
-            />
-
-            <QuickAction
-              icon={FileText}
-              label="Create Invoice"
-              color="text-violet-600"
-              onClick={() => onNavigate('Invoices')}
-            />
-
-            <QuickAction
-              icon={Wallet}
-              label="Record Payment"
-              color="text-emerald-600"
-              onClick={() => onNavigate('Payments')}
-            />
-          </div>
-
-          <div className="mt-6 rounded-xl bg-blue-50 p-4">
-            <div className="flex items-center gap-2 text-blue-700">
-              <CalendarDays size={18} />
-              <span className="text-sm font-semibold">
-                Outstanding Overview
-              </span>
-            </div>
-
-            <p className="mt-3 text-[26px] font-bold tracking-tight text-slate-900">
-              {formatCurrency(outstanding)}
-            </p>
-
-            <p className="mt-1 text-sm text-slate-600">
-              Total outstanding balance
-            </p>
-
-            <div className="mt-4 flex items-start gap-2 text-sm text-slate-600">
-              <ArrowDownRight
-                size={17}
-                className="mt-0.5 shrink-0 text-emerald-600"
-              />
-              <span>Keep payment records up to date.</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <footer className="pb-4 text-center text-xs text-slate-400">
-        ProofPay · Invoice and payment tracking for your business
-      </footer>
-    </>
-  )
-}
-
-function QuickAction({ icon: Icon, label, color, onClick }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex w-full items-center justify-between rounded-xl border border-slate-200 p-4 text-left transition hover:bg-slate-50"
-    >
-      <span className="flex items-center gap-3">
-        <Icon size={19} className={color} />
-        <span className="text-sm font-medium text-slate-700">{label}</span>
-      </span>
-
-      <ArrowUpRight size={17} className="text-slate-400" />
-    </button>
-  )
-}
-
-function InvoiceTable({ invoices }) {
-  const statusStyles = {
-    paid: 'bg-emerald-50 text-emerald-700',
-    Paid: 'bg-emerald-50 text-emerald-700',
-    partially_paid: 'bg-blue-50 text-blue-700',
-    'Partially Paid': 'bg-blue-50 text-blue-700',
-    overdue: 'bg-red-50 text-red-700',
-    Overdue: 'bg-red-50 text-red-700',
-    sent: 'bg-orange-50 text-orange-700',
-    Unpaid: 'bg-orange-50 text-orange-700',
-    draft: 'bg-slate-100 text-slate-600',
-    Draft: 'bg-slate-100 text-slate-600',
-    cancelled: 'bg-gray-100 text-gray-500',
-  }
-
-  function formatStatus(status) {
-    if (!status) return 'Unknown'
-    return status.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
-  }
-
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[650px] text-left text-sm">
-        <thead>
-          <tr className="border-b border-slate-100 text-slate-500">
-            <th className="px-3 py-3 text-[13px] font-medium">Invoice</th>
-            <th className="px-3 py-3 text-[13px] font-medium">Customer</th>
-            <th className="px-3 py-3 text-[13px] font-medium">Due Date</th>
-            <th className="px-3 py-3 text-[13px] font-medium">Amount</th>
-            <th className="px-3 py-3 text-[13px] font-medium">Balance</th>
-            <th className="px-3 py-3 text-[13px] font-medium">Status</th>
-          </tr>
-        </thead>
-
-        <tbody>
-          {invoices.map((invoice) => {
-            const balance = invoice.balanceDue ?? (invoice.totalAmount ?? 0) - (invoice.amountPaid ?? 0)
-
-            return (
-              <tr
-                key={invoice._id || invoice.invoiceNumber}
-                className="border-b border-slate-100 last:border-0 hover:bg-slate-50"
-              >
-                <td className="whitespace-nowrap px-3 py-4 font-medium text-blue-700">
-                  {invoice.invoiceNumber}
-                </td>
-
-                <td className="px-3 py-4 text-slate-700">
-                  {invoice.customerName || invoice.customerId || '—'}
-                </td>
-
-                <td className="whitespace-nowrap px-3 py-4 text-slate-500">
-                  {formatDate(invoice.dueDate)}
-                </td>
-
-                <td className="whitespace-nowrap px-3 py-4 text-slate-700">
-                  {formatCurrency(invoice.totalAmount)}
-                </td>
-
-                <td className="whitespace-nowrap px-3 py-4 font-medium text-slate-900">
-                  {formatCurrency(balance)}
-                </td>
-
-                <td className="px-3 py-4">
-                  <span
-                    className={`whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-medium ${
-                      statusStyles[invoice.status] ||
-                      'bg-slate-100 text-slate-600'
-                    }`}
-                  >
-                    {formatStatus(invoice.status)}
-                  </span>
-                </td>
-              </tr>
-            )
-          })}
-
-          {invoices.length === 0 && (
-            <tr>
-              <td
-                colSpan={6}
-                className="px-3 py-10 text-center text-slate-500"
-              >
-                <div className="flex flex-col items-center gap-2">
-                  <Inbox size={28} className="text-slate-300" />
-                  <span>No invoices yet. Create your first invoice to get started.</span>
-                </div>
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-    </div>
-  )
 }
 
 function PlaceholderPage({ page, onNavigate }) {
@@ -635,7 +267,7 @@ function App() {
 
               <h1 className="text-[22px] sm:text-[26px] font-bold text-slate-900 tracking-tight">
                 {activePage === 'Dashboard'
-                  ? `${getGreeting()}, ${userName.split(' ')[0]}`
+                  ? 'Overview'
                   : activePage === 'View Profile'
                   ? 'My Profile'
                   : activePage}
@@ -748,7 +380,7 @@ function App() {
         </header>
 
         {activePage === 'Dashboard' ? (
-          <Dashboard onNavigate={navigate} />
+          <DashboardPage onNavigate={navigate} userName={userName} />
         ) : activePage === 'Customers' ? (
           <CustomersPage />
         ) : activePage === 'Invoices' ? (
