@@ -12,7 +12,6 @@ import {
   Filter,
   Mail,
   MapPin,
-  MoreHorizontal,
   Pencil,
   Plus,
   Search,
@@ -514,7 +513,7 @@ export default function CustomersPage() {
                   <tr key={customerId} className="group transition hover:bg-blue-50/30">
                     <td className="px-6 py-4">
                       <div className="flex min-w-0 items-center gap-3">
-                        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${avatarTones[(page - 1) * PAGE_SIZE + index % avatarTones.length] || avatarTones[index % avatarTones.length]}`}>
+                        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${avatarTones[((page - 1) * PAGE_SIZE + index) % avatarTones.length]}`}>
                           {initials(customer.name)}
                         </div>
                         <div className="min-w-0">
