@@ -11,55 +11,21 @@ import DashboardPage from './components/DashboardPage'
 import LandingPage from './components/LandingPage'
 import LoginPage from './components/LoginPage'
 import SignupPage from './components/SignupPage'
-import { useEffect, useMemo, useState, useCallback } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Bell,
   Search,
-  Users,
-  FileText,
-  Wallet,
-  TrendingUp,
-  Plus,
-  ArrowUpRight,
-  CalendarDays,
-  ArrowDownRight,
   Download,
   Menu,
   X,
-  Loader2,
-  AlertCircle,
-  Inbox,
   UserRound,
   Settings,
   LogOut,
 } from 'lucide-react'
 
 import Sidebar from './components/Sidebar'
-import StatCard from './components/StatCard'
 import AccountSettingsPage from './components/AccountSettingsPage'
 import { useProfile } from './context/ProfileContext'
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001'
-
-const formatCurrency = (amount) =>
-  new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 0,
-  }).format(amount ?? 0)
-
-function formatDate(dateStr) {
-  if (!dateStr) return '—'
-  try {
-    return new Date(dateStr).toLocaleDateString('en-IN', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    })
-  } catch {
-    return '—'
-  }
-}
 
 function getInitials(name) {
   if (!name) return '?'
