@@ -93,7 +93,51 @@ const getDashboardSummary = async (req, res) => {
       },
     ]);
 
-    // 3. Customer count
+    // 3. Monthly net revenue for the dashboard chart (last 7 calendar months)
+    const sevenMonthsAgo = new Date();
+    sevenMonthsAgo.setDate(1);
+    sevenMonthsAgo.setMonth(sevenMonthsAgo.getMonth() - 6);
+
+    const monthlyRevenue = await Payment.aggregate([
+      {
+        $match: {
+          businessId,
+          status: "Completed",
+          createdAt: { $gte: sevenMonthsAgo },
+        },
+      },
+      {
+        $project: {
+          createdAt: 1,
+          completedRefunds: {
+            $filter: {
+              input: "$refunds",
+              as: "ref",
+              cond: { $eq: ["$ref.status", "Completed"] },
+            },
+          },
+        },
+      },
+      {
+        $project: {
+          createdAt: 1,
+          netAmount: {
+            $subtract: ["$amount", { $sum: "$completedRefunds.amount" }],
+          },
+        },
+      },
+      {
+        $group: {
+          _id: { $dateToString: { format: "%b", date: "$createdAt" } },
+          monthDate: { $min: "$createdAt" },
+          revenue: { $sum: "$netAmount" },
+        },
+      },
+      { $sort: { monthDate: 1 } },
+      { $project: { _id: 0, month: "$_id", revenue: 1 } },
+    ]);
+
+    // 4. Customer count
     const customerCount = await Customer.countDocuments({ businessId });
 
     // Determine totalReceived:
@@ -115,6 +159,7 @@ const getDashboardSummary = async (req, res) => {
       pendingCount: invoiceAgg?.pendingCount ?? 0,
       overdueCount: invoiceAgg?.overdueCount ?? 0,
       customerCount,
+      monthlyRevenue,
     };
 
     return res.status(200).json({
