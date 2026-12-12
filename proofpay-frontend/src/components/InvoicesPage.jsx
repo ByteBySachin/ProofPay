@@ -366,7 +366,17 @@ export default function InvoicesPage() {
   }
 
   if (loading) {
-    const paidCount = invoices.filter((invoice) => invoiceBalance(invoice) <= 0).length
+    return (
+      <section className="flex min-h-[320px] items-center justify-center">
+        <div className="flex items-center gap-3 text-sm font-medium text-slate-500">
+          <Loader2 size={20} className="animate-spin text-blue-600" />
+          Loading invoices...
+        </div>
+      </section>
+    )
+  }
+
+  const paidCount = invoices.filter((invoice) => invoiceBalance(invoice) <= 0).length
   const overdueAmount = invoices.filter((invoice) => invoiceStatus(invoice) === 'Overdue').reduce((sum, invoice) => sum + invoiceBalance(invoice), 0)
   const pendingAmount = invoices.filter((invoice) => invoiceBalance(invoice) > 0 && invoiceStatus(invoice) !== 'Overdue').reduce((sum, invoice) => sum + invoiceBalance(invoice), 0)
   const pageSize = 7
