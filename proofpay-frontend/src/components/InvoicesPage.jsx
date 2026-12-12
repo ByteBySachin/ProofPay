@@ -110,6 +110,8 @@ export default function InvoicesPage() {
   const [loading, setLoading] = useState(true)
   const [fetchError, setFetchError] = useState('')
   const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [page, setPage] = useState(1)
   const [modalOpen, setModalOpen] = useState(false)
   const [selectedInvoice, setSelectedInvoice] = useState(null)
   const [error, setError] = useState('')
@@ -179,9 +181,9 @@ export default function InvoicesPage() {
       const custName = invoice.customerName || invoice.customerId?.name || ''
       const statusText = invoiceStatus(invoice)
 
-      return [invId, custName, statusText].join(' ').toLowerCase().includes(query)
+      return [invId, custName, statusText].join(' ').toLowerCase().includes(query) && (statusFilter === 'all' || statusText.toLowerCase() === statusFilter)
     })
-  }, [invoices, search])
+  }, [invoices, search, statusFilter])
 
   const totalInvoiced = invoices.reduce(
     (total, invoice) => total + invoiceTotal(invoice),
@@ -369,136 +371,49 @@ export default function InvoicesPage() {
   }
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center py-24">
-        <Loader2 size={28} className="animate-spin text-blue-600" />
-        <span className="ml-3 text-sm text-slate-500">Loading invoices…</span>
-      </div>
-    )
+    const paidCount = invoices.filter((invoice) => invoiceBalance(invoice) <= 0).length
+  const overdueAmount = invoices.filter((invoice) => invoiceStatus(invoice) === 'Overdue').reduce((sum, invoice) => sum + invoiceBalance(invoice), 0)
+  const pendingAmount = invoices.filter((invoice) => invoiceBalance(invoice) > 0 && invoiceStatus(invoice) !== 'Overdue').reduce((sum, invoice) => sum + invoiceBalance(invoice), 0)
+  const pageSize = 7
+  const pageCount = Math.max(1, Math.ceil(filteredInvoices.length / pageSize))
+  const pageInvoices = filteredInvoices.slice((page - 1) * pageSize, page * pageSize)
+
+  function exportInvoices() {
+    const rows = [['Invoice', 'Customer', 'Issue Date', 'Due Date', 'Amount', 'Paid', 'Balance', 'Status'], ...filteredInvoices.map((invoice) => [invoice.invoiceNumber || invoice.id, invoice.customerName || invoice.customerId?.name || 'Customer', invoice.createdAt || invoice.issueDate || '', invoice.dueDate || '', invoiceTotal(invoice), invoicePaid(invoice), invoiceBalance(invoice), invoice.status || invoiceStatus(invoice)])]
+    const csv = rows.map((row) => row.map((value) => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\\n')
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'proofpay-invoices.csv'
+    link.click()
+    URL.revokeObjectURL(url)
   }
 
   return (
     <section className="space-y-6">
-      {fetchError && (
-        <div className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-          <AlertCircle size={18} className="shrink-0 text-red-500" />
-          <span>{fetchError}</span>
-        </div>
-      )}
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          { label: 'Total Invoiced', value: currency(totalInvoiced), color: 'text-blue-600' },
-          { label: 'Payments Received', value: currency(totalPaid), color: 'text-emerald-600' },
-          { label: 'Outstanding', value: currency(totalOutstanding), color: 'text-orange-600' },
-          { label: 'Total Invoices', value: String(invoices.length), color: 'text-violet-600' },
-        ].map((stat) => (
-          <div key={stat.label} className="rounded-2xl border border-slate-200 bg-white p-5">
-            <p className="text-sm text-slate-500">{stat.label}</p>
-            <p className={`mt-3 break-words text-[26px] font-bold tracking-tight ${stat.color}`}>
-              {stat.value}
-            </p>
-          </div>
-        ))}
+      {fetchError && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"><span className="flex items-center gap-2"><AlertCircle size={17} />{fetchError}</span><button type="button" onClick={() => void fetchData()} className="font-semibold underline">Try again</button></div>}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div><p className="text-xs font-semibold uppercase tracking-[0.14em] text-blue-600">Workspace / Invoices</p><h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-[28px]">Invoices</h2><p className="mt-1.5 max-w-xl text-sm leading-6 text-slate-500">Create, track and manage every invoice from one place.</p></div>
+        <button type="button" onClick={openCreateModal} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-blue-600/20 transition hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-100"><Plus size={18} />Create invoice</button>
       </div>
-
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="text-[20px] font-semibold tracking-tight text-slate-900">All Invoices</h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Create invoices and track payments due from customers.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700"
-          >
-            <Plus size={18} />
-            Create Invoice
-          </button>
+      <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
+        <InvoiceMetric label="Total invoices" value={invoices.length.toLocaleString('en-IN')} detail="All time" tone="blue" icon={FileText} />
+        <InvoiceMetric label="Paid" value={currency(totalPaid)} detail={`${invoices.length ? Math.round((paidCount / invoices.length) * 100) : 0}% of invoices paid`} tone="green" icon={IndianRupee} />
+        <InvoiceMetric label="Pending" value={currency(pendingAmount)} detail="Awaiting payment" tone="amber" icon={CalendarDays} />
+        <InvoiceMetric label="Overdue" value={currency(overdueAmount)} detail="Needs attention" tone="rose" icon={AlertCircle} />
+      </div>
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_2px_12px_rgba(15,23,42,0.035)]">
+        <div className="flex flex-wrap items-start justify-between gap-4 px-5 pb-5 pt-6 sm:px-6"><div><h3 className="text-lg font-bold tracking-tight text-slate-950">All invoices</h3><p className="mt-1 text-sm text-slate-500">View payment progress, due dates and customer details.</p></div><span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600">{invoices.length.toLocaleString('en-IN')} records</span></div>
+        <div className="flex flex-col gap-3 px-5 pb-5 sm:flex-row sm:items-center sm:px-6">
+          <label className="relative min-w-0 flex-1 sm:max-w-sm"><Search size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} placeholder="Search invoice or customer" aria-label="Search invoices" className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-4 text-sm outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-50" /></label>
+          <label className="relative"><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1) }} aria-label="Filter invoice status" className="h-11 w-full appearance-none rounded-xl border border-slate-200 bg-white px-3.5 pr-9 text-sm font-medium text-slate-700 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50 sm:w-36"><option value="all">All status</option><option value="paid">Paid</option><option value="partially paid">Partially paid</option><option value="unpaid">Unpaid</option><option value="overdue">Overdue</option></select><ChevronDown size={15} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" /></label>
+          <button type="button" onClick={exportInvoices} disabled={!filteredInvoices.length} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"><FileText size={16} />Export</button>
         </div>
-
-        <div className="relative mt-6 max-w-md">
-          <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search invoice or customer..."
-            className="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-4 text-sm outline-none focus:border-blue-500"
-          />
-        </div>
-
-        <div className="mt-5 overflow-x-auto">
-          <table className="w-full min-w-[780px] text-left text-sm">
-            <thead>
-              <tr className="border-b border-slate-100 text-slate-500">
-                <th className="px-3 py-3 text-[13px] font-medium">Invoice</th>
-                <th className="px-3 py-3 text-[13px] font-medium">Customer</th>
-                <th className="px-3 py-3 text-[13px] font-medium">Issue Date</th>
-                <th className="px-3 py-3 text-[13px] font-medium">Due Date</th>
-                <th className="px-3 py-3 text-[13px] font-medium">Total</th>
-                <th className="px-3 py-3 text-[13px] font-medium">Balance</th>
-                <th className="px-3 py-3 text-[13px] font-medium">Status</th>
-                <th className="px-3 py-3 text-[13px] text-right font-medium">Actions</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {filteredInvoices.map((invoice) => {
-                const invId = invoice.invoiceNumber || invoice.id
-                const custName = invoice.customerName || invoice.customerId?.name || 'Customer'
-                const createdAt = invoice.createdAt || invoice.issueDate
-
-                return (
-                  <tr key={invoice._id || invId} className="border-b border-slate-100 last:border-0 hover:bg-slate-50">
-                    <td className="whitespace-nowrap px-3 py-4 font-medium text-blue-700">{invId}</td>
-                    <td className="px-3 py-4 text-slate-700">{custName}</td>
-                    <td className="whitespace-nowrap px-3 py-4 text-slate-500">{dateFormat(createdAt)}</td>
-                    <td className="whitespace-nowrap px-3 py-4 text-slate-500">{dateFormat(invoice.dueDate)}</td>
-                    <td className="whitespace-nowrap px-3 py-4 font-medium">{currency(invoiceTotal(invoice))}</td>
-                    <td className="whitespace-nowrap px-3 py-4 font-medium">{currency(invoiceBalance(invoice))}</td>
-                    <td className="px-3 py-4"><StatusBadge status={invoice.status || invoiceStatus(invoice)} /></td>
-                    <td className="px-3 py-4">
-                      <div className="flex justify-end gap-2">
-                        <button type="button" title="View invoice" onClick={() => setSelectedInvoice(invoice)} className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-blue-50">
-                          <Eye size={16} />
-                        </button>
-                        <button type="button" title="Delete invoice" onClick={() => deleteInvoice(invoice)} className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-red-50 hover:text-red-600">
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })}
-
-              {filteredInvoices.length === 0 && (
-                <tr>
-                  <td colSpan={8} className="px-3 py-14 text-center text-slate-500">
-                    <div className="flex flex-col items-center justify-center">
-                      <Inbox size={40} className="text-slate-300" strokeWidth={1.5} />
-                      <p className="mt-3 text-[15px] font-medium text-slate-700">
-                        {search ? 'No matching invoices found' : 'No invoices yet'}
-                      </p>
-                      <p className="mt-1 text-[13px] text-slate-400">
-                        {search
-                          ? 'Try modifying your search term.'
-                          : 'Click "Create Invoice" to issue your first invoice.'}
-                      </p>
-                    </div>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <p className="mt-4 text-[12px] text-slate-400">
-          Showing {filteredInvoices.length} of {invoices.length} invoices
-        </p>
+        <div className="overflow-x-auto"><table className="w-full min-w-[850px] border-collapse text-left"><thead><tr className="border-y border-slate-100 bg-slate-50/80">{['Invoice','Customer','Issued','Due date','Amount','Status',''].map((heading) => <th key={heading || 'actions'} className="px-4 py-3.5 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500 first:pl-6 last:pr-6">{heading}</th>)}</tr></thead>
+          <tbody className="divide-y divide-slate-100">{pageInvoices.map((invoice) => { const invId=invoice.invoiceNumber || invoice.id || 'Invoice'; const custName=invoice.customerName || invoice.customerId?.name || 'Customer'; const status=invoice.status || invoiceStatus(invoice); return <tr key={invoice._id || invId} className="transition hover:bg-blue-50/30"><td className="whitespace-nowrap px-4 py-4 pl-6"><button type="button" onClick={() => setSelectedInvoice(invoice)} className="text-[12px] font-bold text-blue-700 hover:text-blue-800">{invId}</button></td><td className="px-4 py-4"><p className="max-w-[210px] truncate text-[13px] font-semibold text-slate-900">{custName}</p></td><td className="whitespace-nowrap px-4 py-4 text-[12px] text-slate-500">{dateFormat(invoice.createdAt || invoice.issueDate)}</td><td className="whitespace-nowrap px-4 py-4 text-[12px] text-slate-500">{dateFormat(invoice.dueDate)}</td><td className="whitespace-nowrap px-4 py-4 text-[13px] font-semibold text-slate-900">{currency(invoiceTotal(invoice))}</td><td className="px-4 py-4"><StatusBadge status={status} /></td><td className="px-4 py-4 pr-6"><div className="flex items-center justify-end gap-1.5"><button type="button" title="View invoice" aria-label={`View ${invId}`} onClick={() => setSelectedInvoice(invoice)} className="rounded-lg p-2 text-slate-400 transition hover:bg-blue-50 hover:text-blue-700"><Eye size={15} /></button><button type="button" title="Delete invoice" aria-label={`Delete ${invId}`} onClick={() => void deleteInvoice(invoice)} className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"><Trash2 size={15} /></button></div></td></tr>})}
+            {pageInvoices.length===0 && <tr><td colSpan={7} className="px-6 py-16 text-center"><div className="mx-auto flex max-w-sm flex-col items-center"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400"><Inbox size={22} /></span><p className="mt-4 text-sm font-semibold text-slate-800">{search || statusFilter!=='all' ? 'No matching invoices' : 'No invoices yet'}</p><p className="mt-1 text-xs leading-5 text-slate-500">{search || statusFilter!=='all' ? 'Try changing your search or status filter.' : 'Create your first invoice to start tracking payments.'}</p>{!search && statusFilter==='all' && <button type="button" onClick={openCreateModal} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"><Plus size={14} />Create invoice</button>}</div></td></tr>}
+          </tbody></table></div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-4 sm:px-6"><p className="text-xs text-slate-500">Showing <span className="font-semibold text-slate-700">{filteredInvoices.length ? (page-1)*pageSize+1 : 0}–{Math.min(page*pageSize,filteredInvoices.length)}</span> of <span className="font-semibold text-slate-700">{filteredInvoices.length}</span> invoices</p><div className="flex items-center gap-1.5"><button type="button" onClick={() => setPage((current)=>Math.max(1,current-1))} disabled={page<=1} aria-label="Previous page" className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35">‹</button><span className="flex h-9 min-w-9 items-center justify-center rounded-lg bg-blue-50 px-2 text-xs font-bold text-blue-700">{page}</span><span className="px-1 text-xs text-slate-400">of {pageCount}</span><button type="button" onClick={() => setPage((current)=>Math.min(pageCount,current+1))} disabled={page>=pageCount} aria-label="Next page" className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35">›</button></div></div>
       </div>
 
       {modalOpen && (
@@ -738,4 +653,9 @@ export default function InvoicesPage() {
       `}</style>
     </section>
   )
+}
+
+function InvoiceMetric({ label, value, detail, tone, icon: Icon }) {
+  const tones = { blue: 'bg-blue-50 text-blue-600', green: 'bg-emerald-50 text-emerald-600', amber: 'bg-amber-50 text-amber-600', rose: 'bg-rose-50 text-rose-600' }
+  return <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.035)]"><div className="flex items-center justify-between gap-3"><p className="text-[13px] font-semibold text-slate-500">{label}</p><span className={`flex h-9 w-9 items-center justify-center rounded-xl ${tones[tone]}`}><Icon size={18} /></span></div><p className="mt-4 truncate text-[24px] font-bold tracking-tight text-slate-950">{value}</p><p className="mt-1.5 text-xs text-slate-500">{detail}</p></article>
 }
