@@ -185,11 +185,6 @@ export default function InvoicesPage() {
     })
   }, [invoices, search, statusFilter])
 
-  const totalInvoiced = invoices.reduce(
-    (total, invoice) => total + invoiceTotal(invoice),
-    0,
-  )
-
   const totalPaid = invoices.reduce(
     (total, invoice) => total + invoicePaid(invoice),
     0,
