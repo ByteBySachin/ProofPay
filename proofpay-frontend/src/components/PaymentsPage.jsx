@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
-import { Download, Plus, Search, Filter, Wallet, Clock3, RefreshCcw, ReceiptText, FileText, X, Eye, Printer, Check, ShieldCheck, CircleAlert, Loader2 } from "lucide-react";
+import { Download, Plus, Search, Filter, Wallet, Clock3, RefreshCcw, ReceiptText, FileText, X, Eye, Printer, Check, ShieldCheck, CircleAlert, Loader2, CreditCard, ArrowUpRight, CheckCircle2 } from "lucide-react";
 import "./PaymentsPage.css";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001';
@@ -128,9 +128,39 @@ export default function PaymentsPage() {
   const totals = useMemo(() => ({
     collected: payments.reduce((s, p) => s + netPaid(p), 0),
     pending: payments.filter(p => p.status === "Pending").reduce((s, p) => s + Number(p.amount || 0), 0),
+    pendingCount: payments.filter(p => p.status === "Pending").length,
+    successfulCount: payments.filter(p => ["Completed", "Refunded"].includes(p.status)).length,
     refunds: payments.reduce((s, p) => s + refunded(p), 0),
+    refundCount: payments.reduce((s, p) => s + (p.refunds || []).filter(r => r.status === "Completed").length, 0),
     failed: payments.filter(p => p.status === "Failed").reduce((s, p) => s + Number(p.amount || 0), 0),
   }), [payments]);
+
+  const volumeByMonth = useMemo(() => {
+    const now = new Date();
+    return Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(now.getFullYear(), now.getMonth() - 6 + index, 1);
+      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+      const amount = payments
+        .filter(p => ["Completed", "Refunded"].includes(p.status) && String(p.date || p.createdAt || "").slice(0, 7) === key)
+        .reduce((sum, p) => sum + netPaid(p), 0);
+      return { label: date.toLocaleDateString("en-IN", { month: "short" }), amount };
+    });
+  }, [payments]);
+
+  const methodBreakdown = useMemo(() => {
+    const completed = payments.filter(p => ["Completed", "Refunded"].includes(p.status));
+    const total = completed.reduce((sum, p) => sum + netPaid(p), 0);
+    const grouped = completed.reduce((acc, p) => {
+      const name = p.method || "Other";
+      acc[name] = (acc[name] || 0) + netPaid(p);
+      return acc;
+    }, {});
+    return Object.entries(grouped)
+      .map(([name, amount]) => ({ name, amount, share: total ? (amount / total) * 100 : 0 }))
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 4);
+  }, [payments]);
+
 
   const filtered = useMemo(() => payments.filter(p => {
     const q = search.trim().toLowerCase();
@@ -337,70 +367,89 @@ export default function PaymentsPage() {
 
       <div className="pp-stats">
         <article>
-          <div>Net collected <span className="pp-icon green"><Wallet size={18}/></span></div>
+          <div>Total received <span className="pp-icon blue"><Wallet size={18}/></span></div>
           <strong>{money(totals.collected)}</strong>
-          <small>Completed payments less refunds</small>
+          <small><ArrowUpRight size={12}/> Net collections after refunds</small>
         </article>
         <article>
-          <div>Pending confirmation <span className="pp-icon amber"><Clock3 size={18}/></span></div>
+          <div>Successful payments <span className="pp-icon green"><CheckCircle2 size={18}/></span></div>
+          <strong>{totals.successfulCount.toLocaleString("en-IN")}</strong>
+          <small>{payments.length ? ((totals.successfulCount / payments.length) * 100).toFixed(1) : "0.0"}% success rate</small>
+        </article>
+        <article>
+          <div>Processing <span className="pp-icon amber"><Clock3 size={18}/></span></div>
           <strong>{money(totals.pending)}</strong>
-          <small>Awaiting confirmation</small>
+          <small>{totals.pendingCount} pending transactions</small>
         </article>
         <article>
-          <div>Refunded <span className="pp-icon violet"><RefreshCcw size={18}/></span></div>
+          <div>Refunded <span className="pp-icon blue"><RefreshCcw size={18}/></span></div>
           <strong>{money(totals.refunds)}</strong>
-          <small>Completed refund records</small>
-        </article>
-        <article>
-          <div>Transactions <span className="pp-icon blue"><ReceiptText size={18}/></span></div>
-          <strong>{payments.length}</strong>
-          <small>{money(totals.failed)} in failed attempts</small>
+          <small>{totals.refundCount} completed refunds</small>
         </article>
       </div>
 
-      <section className="pp-card pp-invoices">
-        <div className="pp-card-heading">
-          <div>
-            <h2>Invoice balances</h2>
-            <p>Active invoices and their payment status.</p>
+      <div className="pp-insights">
+        <section className="pp-card pp-volume">
+          <div className="pp-card-heading">
+            <div>
+              <h2>Payment volume</h2>
+              <p>Successful collections over the last 7 months</p>
+            </div>
+            <span className="pp-period">Last 7 months <span>⌄</span></span>
           </div>
-          <FileText size={20}/>
-        </div>
-        {Object.keys(balances).length === 0 ? (
-          <div className="py-8 text-center text-xs text-slate-400">
-            No active invoices found. Create an invoice to track balances.
-          </div>
-        ) : (
-          <div className="pp-invoice-grid">
-            {Object.values(balances).map(i => {
-              const pct = Math.min(100, i.total ? (i.paid / i.total) * 100 : 0);
+          <div className="pp-chart" role="img" aria-label="Payment volume by month">
+            {volumeByMonth.map((item, index) => {
+              const max = Math.max(...volumeByMonth.map(v => v.amount), 1);
+              const height = Math.max(8, (item.amount / max) * 100);
               return (
-                <article key={i.id}>
-                  <div className="pp-inv-top">
-                    <b>{i.id}</b>
-                    <span>{Math.round(pct)}% paid</span>
+                <div className="pp-chart-column" key={item.label}>
+                  <span className="pp-chart-value">{item.amount ? money(item.amount) : "—"}</span>
+                  <div className="pp-chart-track">
+                    <span className={index === volumeByMonth.length - 1 ? "current" : ""} style={{ height: `${height}%` }} />
                   </div>
-                  <strong>{i.customer}</strong>
-                  <div className="pp-progress"><span style={{ width: `${pct}%` }}/></div>
-                  <div className="pp-balances">
-                    <span>Paid<b>{money(i.paid)}</b></span>
-                    <span>Remaining<b>{money(i.balance)}</b></span>
-                  </div>
-                  <small>Total {money(i.total)} {i.due ? `· Due ${dateLabel(i.due)}` : ''}</small>
-                </article>
+                  <small>{item.label}</small>
+                </div>
               );
             })}
           </div>
-        )}
-      </section>
+        </section>
+
+        <section className="pp-card pp-methods">
+          <div className="pp-card-heading">
+            <div>
+              <h2>Payment methods</h2>
+              <p>How customers choose to pay</p>
+            </div>
+            <CreditCard size={20}/>
+          </div>
+          {methodBreakdown.length ? (
+            <div className="pp-method-list">
+              {methodBreakdown.map((item, index) => (
+                <div className="pp-method-row" key={item.name}>
+                  <div className="pp-method-track">
+                    <span className={`pp-method-fill pp-method-${index}`} style={{ width: `${item.share}%` }} />
+                  </div>
+                  <div className="pp-method-meta">
+                    <b>{item.name}</b>
+                    <strong>{item.share.toFixed(0)}%</strong>
+                    <span>{money(item.amount)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="pp-method-empty">Payment method insights will appear when payments are recorded.</div>
+          )}
+        </section>
+      </div>
 
       <section className="pp-card pp-history">
         <div className="pp-card-heading">
           <div>
-            <h2>Transaction history</h2>
-            <p>Search, filter, inspect, and export payment records.</p>
+            <h2>Recent transactions</h2>
+            <p>View and manage your latest payment activity.</p>
           </div>
-          <span className="pp-count">{filtered.length} records</span>
+          <div className="pp-history-actions"><span className="pp-count">{filtered.length} records</span><button className="pp-btn pp-secondary pp-export" onClick={csvExport}><Download size={14}/> Export CSV</button></div>
         </div>
 
         <div className="pp-tabs">
