@@ -346,12 +346,9 @@ export default function PaymentsPage() {
         <div>
           <div className="pp-breadcrumb">Workspace <span>/</span> Payments</div>
           <h1>Payments</h1>
-          <p>Track collections, invoice balances, transactions, and refunds.</p>
+          <p>Monitor incoming payments, settlement activity and transaction history.</p>
         </div>
         <div className="pp-actions">
-          <button className="pp-btn pp-secondary" onClick={csvExport}>
-            <Download size={16}/> Export CSV
-          </button>
           <button
             className="pp-btn pp-primary"
             onClick={() => {
@@ -452,126 +449,43 @@ export default function PaymentsPage() {
           <div className="pp-history-actions"><span className="pp-count">{filtered.length} records</span><button className="pp-btn pp-secondary pp-export" onClick={csvExport}><Download size={14}/> Export CSV</button></div>
         </div>
 
-        <div className="pp-tabs">
-          {["All payments", "Pending", "Refunds"].map(t => (
-            <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>
-              {t}
-            </button>
-          ))}
-        </div>
-
-        <div className="pp-filters">
+        <div className="pp-filters pp-figma-filters">
           <label className="pp-search">
             <Search size={16}/>
-            <input
-              aria-label="Search"
-              placeholder="Search payment, customer, invoice..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
+            <input aria-label="Search transaction or customer" placeholder="Search transaction or customer" value={search} onChange={e => setSearch(e.target.value)}/>
           </label>
           <label className="pp-select">
-            <Filter size={14}/>
-            <select value={status} onChange={e => setStatus(e.target.value)}>
+            <select aria-label="Payment status" value={status} onChange={e => setStatus(e.target.value)}>
               <option>All statuses</option>
               {STATUSES.map(s => <option key={s}>{s}</option>)}
             </select>
           </label>
-          <label className="pp-select">
-            <select aria-label="Payment method" value={method} onChange={e => setMethod(e.target.value)}>
-              <option>All methods</option>
-              {METHODS.map(m => <option key={m}>{m}</option>)}
-            </select>
-          </label>
-          <label className="pp-date">
-            From<input aria-label="From date" type="date" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)}/>
-          </label>
-          <label className="pp-date">
-            To<input aria-label="To date" type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)}/>
-          </label>
-          <button
-            className="pp-reset"
-            onClick={() => {
-              setSearch("");
-              setStatus("All statuses");
-              setMethod("All methods");
-              setFrom("");
-              setTo("");
-              setTab("All payments");
-            }}
-          >
-            Reset
-          </button>
+          <button className="pp-btn pp-secondary pp-export" onClick={csvExport}><Download size={14}/> Export</button>
         </div>
 
         <div className="pp-table-wrap">
-          <table className="pp-table">
-            <thead>
-              <tr>
-                <th>Payment</th>
-                <th>Customer / Invoice</th>
-                <th>Date</th>
-                <th>Method</th>
-                <th>Amount</th>
-                <th>Status</th>
-                <th>Details</th>
-              </tr>
-            </thead>
+          <table className="pp-table pp-figma-table">
+            <thead><tr><th>Transaction</th><th>Customer</th><th>Date</th><th>Method</th><th>Amount</th><th>Status</th></tr></thead>
             <tbody>
               {filtered.map(p => {
                 const pId = p._id || p.id;
-                const invNum = p.invoiceNumber || p.invoiceId?.invoiceNumber || p.invoiceId || "—";
-                const customer = p.customer || p.customerName || "Customer";
-
+                const transactionId = p.reference || p.id || `TXN-${String(pId).slice(-5).toUpperCase()}`;
                 return (
                   <tr key={pId}>
-                    <td>
-                      <button className="pp-link" onClick={() => { setSelectedId(pId); setModal("details"); }}>
-                        {p.id || pId.slice(-8).toUpperCase()}
-                      </button>
-                      {(p.refunds || []).length > 0 && (
-                        <small className="pp-sub">{p.refunds.length} refund(s)</small>
-                      )}
-                    </td>
-                    <td>
-                      <b>{customer}</b>
-                      <small className="pp-sub">{invNum}</small>
-                    </td>
+                    <td><button className="pp-link" onClick={() => { setSelectedId(pId); setModal("details"); }}>{transactionId}</button></td>
+                    <td><b>{p.customer || p.customerName || "Customer"}</b></td>
                     <td>{dateLabel(p.date || p.createdAt)}</td>
-                    <td>{p.method}</td>
-                    <td className="pp-amount">
-                      {money(p.amount)}
-                      {refunded(p) > 0 && <small className="pp-sub">Net {money(netPaid(p))}</small>}
-                    </td>
+                    <td>{p.method || "—"}</td>
+                    <td className="pp-amount">{money(p.amount)}</td>
                     <td><Badge status={p.status}/></td>
-                    <td>
-                      <button className="pp-view" aria-label={`View ${pId}`} onClick={() => { setSelectedId(pId); setModal("details"); }}>
-                        <Eye size={16}/>
-                      </button>
-                    </td>
                   </tr>
                 );
               })}
-
-              {!filtered.length && (
-                <tr>
-                  <td colSpan="7">
-                    <div className="pp-empty">
-                      <Search size={24}/>
-                      <b>No payments found</b>
-                      <span>{payments.length === 0 ? "Record your first payment above." : "Try changing your filters."}</span>
-                    </div>
-                  </td>
-                </tr>
-              )}
+              {!filtered.length && <tr><td colSpan="6"><div className="pp-empty"><Search size={24}/><b>No transactions found</b><span>{payments.length === 0 ? "Record your first payment above." : "Try changing your search or status filter."}</span></div></td></tr>}
             </tbody>
           </table>
         </div>
-
-        <footer className="pp-footer">
-          <span>Showing {filtered.length} of {payments.length} records</span>
-          <span>Currency: INR</span>
-        </footer>
+        <footer className="pp-footer"><span>Showing {filtered.length} of {payments.length} transactions</span><span>Currency: INR</span></footer>
       </section>
 
       {modal === "record" && (
