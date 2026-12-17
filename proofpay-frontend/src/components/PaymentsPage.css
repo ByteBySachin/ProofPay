@@ -127,3 +127,102 @@
   .pp-figma-filters .pp-export { margin-left: 0; flex: 1; }
   .pp-figma-table { min-width: 680px; }
 }
+
+
+/* Final payment-method card layout: keep percentages and rupee amounts inside the card */
+.pp-insights .pp-methods {
+  min-width: 0;
+  width: 100%;
+  padding: 24px 26px;
+  border: 1px solid #dce4f0;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: none;
+  overflow: hidden;
+}
+.pp-insights .pp-methods .pp-card-heading {
+  align-items: flex-start;
+  margin-bottom: 28px;
+}
+.pp-insights .pp-methods .pp-card-heading h2 {
+  color: #0a1429;
+  font-size: 23px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -.02em;
+}
+.pp-insights .pp-methods .pp-card-heading p {
+  margin-top: 6px;
+  color: #637087;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.pp-insights .pp-methods .pp-card-heading > svg {
+  flex: 0 0 auto;
+  color: #64748b;
+}
+.pp-method-list {
+  display: flex;
+  flex-direction: column;
+  gap: 19px;
+  min-width: 0;
+  padding-top: 0;
+}
+.pp-method-track {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: #edf2fa;
+  overflow: hidden;
+}
+.pp-method-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #2563eb;
+}
+.pp-method-1 { background: #789ee8; }
+.pp-method-2 { background: #a9c2f1; }
+.pp-method-3 { background: #c8d8f4; }
+.pp-method-meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 54px minmax(112px, max-content);
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin-top: 7px;
+  font-size: 14px;
+}
+.pp-method-meta b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #0a1429;
+  font-size: 14px;
+  font-weight: 500;
+}
+.pp-method-meta strong {
+  color: #0a1429;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: right;
+}
+.pp-method-meta span {
+  min-width: 0;
+  color: #637087;
+  font-size: 14px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 520px) {
+  .pp-insights .pp-methods { padding: 18px 15px; }
+  .pp-insights .pp-methods .pp-card-heading h2 { font-size: 19px; }
+  .pp-insights .pp-methods .pp-card-heading p { font-size: 13px; }
+  .pp-method-meta {
+    grid-template-columns: minmax(0, 1fr) 42px minmax(98px, max-content);
+    gap: 7px;
+  }
+  .pp-method-meta b,
+  .pp-method-meta strong,
+  .pp-method-meta span { font-size: 12px; }
+}
