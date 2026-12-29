@@ -20,6 +20,11 @@ const userSchema = new mongoose.Schema(
       required: true,
       select: false,
     },
+    // Missing values on legacy users default to true for backward compatibility.
+    isEmailVerified: {
+      type: Boolean,
+      default: true,
+    },
     businessId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Business",

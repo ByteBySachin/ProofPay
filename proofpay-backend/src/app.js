@@ -19,6 +19,14 @@ app.use(
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// Normalize duplicate slashes (prevents 404 when API base URL has a trailing slash)
+app.use((req, res, next) => {
+  if (req.url.includes("//")) {
+    req.url = req.url.replace(/\/{2,}/g, "/");
+  }
+  next();
+});
+
 // Temporary login request debugging
 app.use((req, res, next) => {
   if (req.path === "/api/auth/login") {
