@@ -9,6 +9,7 @@ const signupOtpSchema = new mongoose.Schema({
   expiresAt: { type: Date, required: true, index: { expires: 0 } },
   lastSentAt: { type: Date, required: true },
   attempts: { type: Number, default: 0 },
+  resendCount: { type: Number, default: 0 },
 }, { timestamps: true });
 
 module.exports = mongoose.model("SignupOtp", signupOtpSchema);
