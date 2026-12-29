@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { LockKeyhole, Mail, ArrowRight, CheckCircle2, AlertCircle } from "lucide-react";
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5001";
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "http://localhost:5001")
+  .trim()
+  .replace(/\/+$/, "")
+  .replace(/\/api$/, "");
 
 export default function LoginPage({ onNavigate, onSwitchPage }) {
   const [form, setForm] = useState({ email: "", password: "" });
