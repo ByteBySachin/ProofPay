@@ -32,7 +32,13 @@ const hashOtp = (otp) => {
 const generateOtp = () => crypto.randomInt(100000, 1000000).toString();
 
 const sendOtpEmail = async (email, otp) => {
-  const { RESEND_API_KEY, EMAIL_FROM } = process.env;
+  const RESEND_API_KEY = (process.env.RESEND_API_KEY || "").trim();
+  const EMAIL_FROM = (
+    process.env.EMAIL_FROM ||
+    process.env.RESEND_FROM_EMAIL ||
+    process.env.FROM_EMAIL ||
+    ""
+  ).trim();
 
   if (!RESEND_API_KEY || !EMAIL_FROM) {
     throw new Error("Resend email service is not configured");
