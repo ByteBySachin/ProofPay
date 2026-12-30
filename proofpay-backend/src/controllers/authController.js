@@ -21,8 +21,91 @@ const createToken = (userId) => {
   });
 };
 
+const cleanEnvValue = (val, expectedKeys = []) => {
+  let cleaned = String(val || "")
+    .trim()
+    .replace(/^["']+|["']+$/g, "")
+    .trim();
+
+  for (const key of expectedKeys) {
+    const prefixRegex = new RegExp(`^${key}\\s*=\\s*`, "i");
+    if (prefixRegex.test(cleaned)) {
+      cleaned = cleaned
+        .replace(prefixRegex, "")
+        .trim()
+        .replace(/^["']+|["']+$/g, "")
+        .trim();
+    }
+  }
+  return cleaned;
+};
+
+const readEnv = (...names) => {
+  for (const name of names) {
+    const direct = cleanEnvValue(process.env[name], names);
+    if (direct) return direct;
+  }
+  const targetSet = new Set(names.map((n) => n.toUpperCase()));
+  for (const [rawKey, rawVal] of Object.entries(process.env)) {
+    if (targetSet.has(rawKey.trim().toUpperCase())) {
+      const cleaned = cleanEnvValue(rawVal, names);
+      if (cleaned) return cleaned;
+    }
+  }
+  return "";
+};
+
+const formatFromAddress = (rawFrom) => {
+  const cleaned = cleanEnvValue(rawFrom, [
+    "RESEND_FROM_EMAIL",
+    "EMAIL_FROM",
+    "FROM_EMAIL",
+    "RESEND_FROM",
+  ]);
+  if (!cleaned) return "";
+  if (cleaned.startsWith("<") && cleaned.endsWith(">")) {
+    return `ProofPay ${cleaned}`;
+  }
+  if (cleaned.includes("<") && cleaned.includes(">")) {
+    return cleaned;
+  }
+  return `ProofPay <${cleaned}>`;
+};
+
+const getEmailDiagnostics = () => {
+  const hasExact = (key) => Boolean(cleanEnvValue(process.env[key], [key]));
+  const apiKey = readEnv("RESEND_API_KEY").replace(/^Bearer\s+/i, "").trim();
+  const rawSender = readEnv(
+    "RESEND_FROM_EMAIL",
+    "EMAIL_FROM",
+    "FROM_EMAIL",
+    "RESEND_FROM"
+  );
+  const fromAddress = formatFromAddress(rawSender);
+  const emailMatch = fromAddress.match(/<([^<>]+)>$/) || [null, rawSender];
+  const senderAddress = (emailMatch[1] || "").trim();
+  const senderFormatValid = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(
+    senderAddress
+  );
+
+  return {
+    configured: Boolean(apiKey && rawSender),
+    apiKeyPrefixValid: apiKey ? apiKey.startsWith("re_") : false,
+    senderFormatValid: rawSender ? senderFormatValid : false,
+    env: {
+      RESEND_API_KEY: hasExact("RESEND_API_KEY"),
+      RESEND_FROM_EMAIL: hasExact("RESEND_FROM_EMAIL"),
+      EMAIL_FROM: hasExact("EMAIL_FROM"),
+      OTP_HASH_SECRET: hasExact("OTP_HASH_SECRET"),
+      JWT_SECRET: hasExact("JWT_SECRET"),
+      RESOLVED_API_KEY: Boolean(apiKey),
+      RESOLVED_SENDER: Boolean(rawSender),
+    },
+  };
+};
+
 const hashOtp = (otp) => {
-  const secret = process.env.OTP_HASH_SECRET || process.env.JWT_SECRET;
+  const secret = readEnv("OTP_HASH_SECRET", "JWT_SECRET");
   if (!secret) {
     throw new Error("OTP_HASH_SECRET or JWT_SECRET must be configured");
   }
@@ -32,33 +115,33 @@ const hashOtp = (otp) => {
 const generateOtp = () => crypto.randomInt(100000, 1000000).toString();
 
 const sendOtpEmail = async (email, otp) => {
-  const RESEND_API_KEY = (process.env.RESEND_API_KEY || "").trim();
-  const EMAIL_FROM = (
-    process.env.EMAIL_FROM ||
-    process.env.RESEND_FROM_EMAIL ||
-    process.env.FROM_EMAIL ||
-    ""
-  ).trim();
+  const RESEND_API_KEY = readEnv("RESEND_API_KEY")
+    .replace(/^Bearer\s+/i, "")
+    .trim();
+  const RAW_SENDER = readEnv(
+    "RESEND_FROM_EMAIL",
+    "EMAIL_FROM",
+    "FROM_EMAIL",
+    "RESEND_FROM"
+  );
 
-  if (!RESEND_API_KEY || !EMAIL_FROM) {
-    // Safe diagnostics: report only which variable names are present, never values.
-    const present = (n) => Boolean((process.env[n] || "").trim());
-    console.error("Resend config check failed:", {
-      RESEND_API_KEY: present("RESEND_API_KEY"),
-      EMAIL_FROM: present("EMAIL_FROM"),
-      RESEND_FROM_EMAIL: present("RESEND_FROM_EMAIL"),
-      FROM_EMAIL: present("FROM_EMAIL"),
-    });
-    throw new Error(
-      `Resend email service is not configured (missing: ${
-        !RESEND_API_KEY ? "RESEND_API_KEY " : ""
-      }${!EMAIL_FROM ? "EMAIL_FROM|RESEND_FROM_EMAIL" : ""})`.trim()
+  if (!RESEND_API_KEY || !RAW_SENDER) {
+    const diagnostics = getEmailDiagnostics();
+    console.error("Resend config check failed:", diagnostics);
+    const missing = [
+      !RESEND_API_KEY ? "RESEND_API_KEY" : null,
+      !RAW_SENDER ? "RESEND_FROM_EMAIL" : null,
+    ]
+      .filter(Boolean)
+      .join(", ");
+    const configErr = new Error(
+      `Resend email service is not configured (missing: ${missing})`
     );
+    configErr.code = "EMAIL_NOT_CONFIGURED";
+    throw configErr;
   }
 
-  const fromAddress = EMAIL_FROM.includes("<")
-    ? EMAIL_FROM
-    : `ProofPay <${EMAIL_FROM}>`;
+  const fromAddress = formatFromAddress(RAW_SENDER);
 
   const resend = new Resend(RESEND_API_KEY);
   const { data, error } = await resend.emails.send({
@@ -75,7 +158,17 @@ const sendOtpEmail = async (email, otp) => {
   });
 
   if (error) {
-    throw new Error(error.message || "Failed to send verification email");
+    console.error("Resend API error:", {
+      name: error.name || "ResendError",
+      statusCode: error.statusCode || null,
+      message: error.message || "Unknown Resend error",
+    });
+    const providerErr = new Error(
+      error.message || "Failed to send verification email"
+    );
+    providerErr.code = "EMAIL_PROVIDER_REJECTED";
+    providerErr.providerError = error.name || "ResendError";
+    throw providerErr;
   }
 
   return data;
@@ -179,6 +272,8 @@ const signup = async (req, res) => {
       console.error("Signup OTP email failed:", mailError.message);
       return res.status(503).json({
         success: false,
+        code: mailError.code || "EMAIL_SEND_FAILED",
+        providerError: mailError.providerError || undefined,
         message:
           "Unable to send verification email. Check email configuration and try again.",
       });
@@ -599,4 +694,12 @@ const updateMe = async (req, res) => {
   }
 };
 
-module.exports = { signup, verifyOtp, resendOtp, login, getMe, updateMe };
+module.exports = {
+  signup,
+  verifyOtp,
+  resendOtp,
+  login,
+  getMe,
+  updateMe,
+  getEmailDiagnostics,
+};

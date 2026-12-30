@@ -36,11 +36,18 @@ app.use((req, res, next) => {
   next();
 });
 
-// Health check
+const { getEmailDiagnostics } = require("./controllers/authController");
+
+// Health check (includes safe boolean-only runtime configuration diagnostics)
 app.get("/api/health", (req, res) => {
   res.status(200).json({
     success: true,
     message: "ProofPay API is running",
+    deploy: {
+      commit: (process.env.RENDER_GIT_COMMIT || "").slice(0, 7) || null,
+      branch: process.env.RENDER_GIT_BRANCH || null,
+    },
+    email: getEmailDiagnostics(),
   });
 });
 
