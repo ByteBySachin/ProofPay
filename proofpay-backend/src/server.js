@@ -1,4 +1,11 @@
-require("dotenv").config();
+const path = require("path");
+const fs = require("fs");
+const dotenv = require("dotenv");
+
+dotenv.config({ path: path.resolve(__dirname, "../.env") });
+if (fs.existsSync("/etc/secrets/.env")) {
+  dotenv.config({ path: "/etc/secrets/.env" });
+}
 
 const app = require("./app");
 const connectDB = require("./config/db");
