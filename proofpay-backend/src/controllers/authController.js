@@ -41,7 +41,19 @@ const sendOtpEmail = async (email, otp) => {
   ).trim();
 
   if (!RESEND_API_KEY || !EMAIL_FROM) {
-    throw new Error("Resend email service is not configured");
+    // Safe diagnostics: report only which variable names are present, never values.
+    const present = (n) => Boolean((process.env[n] || "").trim());
+    console.error("Resend config check failed:", {
+      RESEND_API_KEY: present("RESEND_API_KEY"),
+      EMAIL_FROM: present("EMAIL_FROM"),
+      RESEND_FROM_EMAIL: present("RESEND_FROM_EMAIL"),
+      FROM_EMAIL: present("FROM_EMAIL"),
+    });
+    throw new Error(
+      `Resend email service is not configured (missing: ${
+        !RESEND_API_KEY ? "RESEND_API_KEY " : ""
+      }${!EMAIL_FROM ? "EMAIL_FROM|RESEND_FROM_EMAIL" : ""})`.trim()
+    );
   }
 
   const fromAddress = EMAIL_FROM.includes("<")
