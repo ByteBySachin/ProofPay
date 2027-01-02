@@ -6,6 +6,11 @@ const { Resend } = require("resend");
 const User = require("../models/User");
 const Business = require("../models/Business");
 const PendingRegistration = require("../models/PendingRegistration");
+const {
+  formatUserProfile,
+  ensureBusinessForUser,
+  syncClerkUserWithDatabase,
+} = require("../services/clerkSyncService");
 
 const OTP_EXPIRY_SECONDS = 300; // 5 minutes
 const RESEND_COOLDOWN_SECONDS = 60; // 60 seconds
@@ -584,31 +589,128 @@ const login = async (req, res) => {
   }
 };
 
-const getMe = async (req, res) => {
+const syncAuthUser = async (req, res) => {
   try {
-    // req.user is set by authMiddleware and derived from the JWT.
-    const user = req.user;
+    const clerkUserId = req.clerkUserId;
+    const requestedName = (req.body?.fullName || req.body?.name || "").trim();
+    const requestedBusinessName = (req.body?.businessName || "").trim();
+    const requestedBusinessType = (req.body?.businessType || "").trim();
+    const requestedBusinessAddress = (req.body?.businessAddress || "").trim();
 
-    const business = await Business.findById(user.businessId)
-      .select("name email businessType address razorpayAccountStatus")
-      .lean();
+    const { profile } = await syncClerkUserWithDatabase({
+      clerkUserId,
+      requestedName,
+      requestedBusinessName,
+      requestedBusinessType,
+      requestedBusinessAddress,
+    });
 
     return res.status(200).json({
       success: true,
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        phone: user.phone || "",
-        avatar: user.avatar || "",
-        businessId: user.businessId,
-        businessName: business?.name || "",
-        businessEmail: business?.email || user.email,
-        businessType: business?.businessType || "Wholesale / Distribution",
-        businessAddress: business?.address || "",
-        role: user.role,
-        createdAt: user.createdAt,
-      },
+      needsOnboarding: profile.needsOnboarding,
+      user: profile,
+    });
+  } catch (error) {
+    console.error("Clerk user sync error:", error.message);
+    const status = error.statusCode || 500;
+    return res.status(status).json({
+      success: false,
+      message: error.message || "Unable to synchronize user account",
+    });
+  }
+};
+
+const completeOnboarding = async (req, res) => {
+  try {
+    const user = req.user;
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required",
+      });
+    }
+
+    const businessName = (req.body?.businessName || "").trim();
+    const effectiveName = (req.body?.fullName || req.body?.name || "").trim();
+    const businessType = (req.body?.businessType || "").trim();
+    const businessAddress = (req.body?.businessAddress || "").trim();
+
+    if (!user.businessId && !businessName) {
+      return res.status(400).json({
+        success: false,
+        message: "Business name is required to complete workspace setup",
+      });
+    }
+
+    let currentUser = user;
+    if (effectiveName && effectiveName !== currentUser.name) {
+      currentUser = await User.findByIdAndUpdate(
+        currentUser._id,
+        { $set: { name: effectiveName } },
+        { returnDocument: "after", runValidators: true }
+      );
+    }
+
+    if (!currentUser.businessId) {
+      currentUser = await ensureBusinessForUser(currentUser, {
+        businessName,
+        businessType,
+        businessAddress,
+      });
+    }
+
+    const business = currentUser.businessId
+      ? await Business.findById(currentUser.businessId)
+          .select("name email businessType address razorpayAccountStatus")
+          .lean()
+      : null;
+
+    const profile = formatUserProfile(currentUser, business);
+
+    return res.status(200).json({
+      success: true,
+      message: "Workspace setup completed successfully",
+      needsOnboarding: profile.needsOnboarding,
+      user: profile,
+    });
+  } catch (error) {
+    console.error("Onboarding error:", error.message);
+    return res.status(500).json({
+      success: false,
+      message: "Unable to complete business onboarding",
+    });
+  }
+};
+
+const logoutSession = async (_req, res) => {
+  return res.status(200).json({
+    success: true,
+    message: "Signed out successfully",
+  });
+};
+
+const getMe = async (req, res) => {
+  try {
+    const user = req.user;
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required",
+      });
+    }
+
+    const business = user.businessId
+      ? await Business.findById(user.businessId)
+          .select("name email businessType address razorpayAccountStatus")
+          .lean()
+      : null;
+
+    const profile = formatUserProfile(user, business);
+
+    return res.status(200).json({
+      success: true,
+      needsOnboarding: profile.needsOnboarding,
+      user: profile,
     });
   } catch (error) {
     console.error("Get me error:", error.message);
@@ -623,7 +725,7 @@ const getMe = async (req, res) => {
 const updateMe = async (req, res) => {
   try {
     const userId = req.user._id;
-    const businessId = req.user.businessId;
+    let businessId = req.user.businessId;
     const {
       name,
       fullName,
@@ -635,54 +737,62 @@ const updateMe = async (req, res) => {
       businessAddress,
     } = req.body;
 
-    const effectiveName = (fullName || name);
+    const effectiveName = fullName || name;
     const userUpdates = {};
-    if (effectiveName !== undefined) userUpdates.name = effectiveName.trim();
-    if (phone !== undefined) userUpdates.phone = phone.trim();
+    if (effectiveName !== undefined && String(effectiveName).trim()) {
+      userUpdates.name = String(effectiveName).trim();
+    }
+    if (phone !== undefined) userUpdates.phone = String(phone).trim();
     if (avatar !== undefined) userUpdates.avatar = avatar;
 
-    const updatedUser = await User.findByIdAndUpdate(userId, userUpdates, {
-      new: true,
+    let updatedUser = await User.findByIdAndUpdate(userId, userUpdates, {
+      returnDocument: "after",
       runValidators: true,
-    }).select("_id name email phone avatar businessId role createdAt");
+    }).select(
+      "_id clerkUserId name email phone avatar isEmailVerified isPhoneVerified businessId role createdAt"
+    );
+
+    if (!businessId && businessName && String(businessName).trim()) {
+      updatedUser = await ensureBusinessForUser(updatedUser, {
+        businessName: String(businessName).trim(),
+        businessType,
+        businessAddress,
+      });
+      businessId = updatedUser.businessId;
+    }
 
     const businessUpdates = {};
-    if (businessName !== undefined) businessUpdates.name = businessName.trim();
-    if (businessEmail !== undefined)
-      businessUpdates.email = businessEmail.trim().toLowerCase();
-    if (businessType !== undefined) businessUpdates.businessType = businessType.trim();
-    if (businessAddress !== undefined)
-      businessUpdates.address = businessAddress.trim();
+    if (businessName !== undefined && String(businessName).trim()) {
+      businessUpdates.name = String(businessName).trim();
+    }
+    if (businessEmail !== undefined) {
+      businessUpdates.email = String(businessEmail).trim().toLowerCase();
+    }
+    if (businessType !== undefined && String(businessType).trim()) {
+      businessUpdates.businessType = String(businessType).trim();
+    }
+    if (businessAddress !== undefined) {
+      businessUpdates.address = String(businessAddress).trim();
+    }
 
     let updatedBusiness = null;
     if (businessId && Object.keys(businessUpdates).length > 0) {
       updatedBusiness = await Business.findByIdAndUpdate(
         businessId,
         businessUpdates,
-        { new: true, runValidators: true }
+        { returnDocument: "after", runValidators: true }
       ).lean();
     } else if (businessId) {
       updatedBusiness = await Business.findById(businessId).lean();
     }
 
+    const profile = formatUserProfile(updatedUser, updatedBusiness);
+
     return res.status(200).json({
       success: true,
       message: "Profile updated successfully",
-      user: {
-        id: updatedUser._id,
-        name: updatedUser.name,
-        email: updatedUser.email,
-        phone: updatedUser.phone || "",
-        avatar: updatedUser.avatar || "",
-        businessId: updatedUser.businessId,
-        businessName: updatedBusiness?.name || "",
-        businessEmail: updatedBusiness?.email || updatedUser.email,
-        businessType:
-          updatedBusiness?.businessType || "Wholesale / Distribution",
-        businessAddress: updatedBusiness?.address || "",
-        role: updatedUser.role,
-        createdAt: updatedUser.createdAt,
-      },
+      needsOnboarding: profile.needsOnboarding,
+      user: profile,
     });
   } catch (error) {
     console.error("Update me error:", error.message);
@@ -699,6 +809,9 @@ module.exports = {
   verifyOtp,
   resendOtp,
   login,
+  syncAuthUser,
+  completeOnboarding,
+  logoutSession,
   getMe,
   updateMe,
   getEmailDiagnostics,

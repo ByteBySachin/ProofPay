@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
+import { useAuth } from "@clerk/react";
 import { Download, Plus, Search, Filter, Wallet, Clock3, RefreshCcw, ReceiptText, FileText, X, Eye, Printer, Check, ShieldCheck, CircleAlert, Loader2, CreditCard, ArrowUpRight, CheckCircle2 } from "lucide-react";
 import "./PaymentsPage.css";
 
@@ -39,6 +40,7 @@ function Field({ label, children, hint }) {
 }
 
 export default function PaymentsPage() {
+  const { isLoaded, isSignedIn, getToken } = useAuth();
   const [invoices, setInvoices] = useState([]);
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -58,7 +60,8 @@ export default function PaymentsPage() {
   const [refundForm, setRefundForm] = useState({ amount: "", date: TODAY, reason: "" });
 
   const fetchData = useCallback(async () => {
-    const token = localStorage.getItem('proofpay_token');
+    if (!isLoaded) return;
+    const token = isSignedIn ? await getToken() : null;
     if (!token) {
       setFetchError("Authentication required. Please log in.");
       setLoading(false);
@@ -99,7 +102,7 @@ export default function PaymentsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isLoaded, isSignedIn, getToken]);
 
   useEffect(() => {
     fetchData();
@@ -190,7 +193,7 @@ export default function PaymentsPage() {
     if (amount > inv.balance) return setError(`Amount exceeds outstanding balance (${money(inv.balance)}).`);
     if (!form.date || form.date > TODAY) return setError("Choose a valid date that is not in the future.");
 
-    const token = localStorage.getItem('proofpay_token');
+    const token = isSignedIn ? await getToken() : null;
     if (!token) return setError("You must be logged in.");
 
     setSubmitting(true);
@@ -243,7 +246,7 @@ export default function PaymentsPage() {
     if (amount > available) return setError(`Refund exceeds refundable balance (${money(available)}).`);
     if (!refundForm.reason.trim()) return setError("Refund reason is required.");
 
-    const token = localStorage.getItem('proofpay_token');
+    const token = isSignedIn ? await getToken() : null;
     if (!token) return;
 
     setSubmitting(true);

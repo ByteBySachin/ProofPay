@@ -32,10 +32,10 @@ function getInitials(name) {
     .slice(0, 2)
 }
 
-export default function Sidebar({ activePage, onNavigate }) {
+export default function Sidebar({ activePage, onNavigate, onLogout }) {
   const [showLogoutModal, setShowLogoutModal] = useState(false)
 
-  const { profile } = useProfile()
+  const { profile, signOutUser } = useProfile()
   const userName = profile.fullName || 'User'
   const initials = getInitials(userName)
   const roleName = profile.role
@@ -46,13 +46,14 @@ export default function Sidebar({ activePage, onNavigate }) {
     onNavigate(page)
   }
 
-  const handleLogout = () => {
-    localStorage.removeItem('proofpay_token')
-    localStorage.removeItem('proofpay_user')
-    localStorage.removeItem('proofpay-profile')
-    localStorage.removeItem('proofpay-preferences')
+  const handleLogout = async () => {
     setShowLogoutModal(false)
-    onNavigate('Landing')
+    if (onLogout) {
+      await onLogout()
+    } else {
+      await signOutUser()
+      onNavigate('Landing')
+    }
   }
 
   const isProfileActive =

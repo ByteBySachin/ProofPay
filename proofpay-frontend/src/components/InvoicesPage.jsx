@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useCallback } from 'react'
+import { useAuth } from '@clerk/react'
 import {
   Plus,
   Search,
@@ -105,6 +106,7 @@ const emptyItem = () => ({
 })
 
 export default function InvoicesPage() {
+  const { isLoaded, isSignedIn, getToken } = useAuth()
   const [customers, setCustomers] = useState([])
   const [invoices, setInvoices] = useState([])
   const [loading, setLoading] = useState(true)
@@ -126,7 +128,8 @@ export default function InvoicesPage() {
   })
 
   const fetchData = useCallback(async () => {
-    const token = localStorage.getItem('proofpay_token')
+    if (!isLoaded) return
+    const token = isSignedIn ? await getToken() : null
     if (!token) {
       setFetchError('Authentication required. Please log in.')
       setLoading(false)
@@ -167,7 +170,7 @@ export default function InvoicesPage() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [isLoaded, isSignedIn, getToken])
 
   useEffect(() => {
     fetchData()
@@ -271,7 +274,7 @@ export default function InvoicesPage() {
       return
     }
 
-    const token = localStorage.getItem('proofpay_token')
+    const token = isSignedIn ? await getToken() : null
     if (!token) {
       setError('Authentication required.')
       return
@@ -322,7 +325,7 @@ export default function InvoicesPage() {
     const displayNum = invoice.invoiceNumber || invoice.id || 'this invoice'
     if (!window.confirm(`Delete invoice ${displayNum}?`)) return
 
-    const token = localStorage.getItem('proofpay_token')
+    const token = isSignedIn ? await getToken() : null
     if (!token) return
 
     try {

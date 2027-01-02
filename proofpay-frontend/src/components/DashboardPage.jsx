@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useAuth } from '@clerk/react'
 import {
   ArrowRight,
   ArrowUpRight,
@@ -108,16 +109,18 @@ function EmptyChart({ hasData }) {
 }
 
 export default function DashboardPage({ onNavigate, userName = 'there' }) {
+  const { isLoaded, isSignedIn, getToken } = useAuth()
   const [summary, setSummary] = useState(null)
   const [invoices, setInvoices] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   useEffect(() => {
+    if (!isLoaded) return undefined
     const controller = new AbortController()
 
     async function loadDashboard() {
-      const token = localStorage.getItem('proofpay_token')
+      const token = isSignedIn ? await getToken() : null
       if (!token) {
         setError('Your session has expired. Please sign in again.')
         setLoading(false)
@@ -132,8 +135,6 @@ export default function DashboardPage({ onNavigate, userName = 'there' }) {
         ])
 
         if (summaryResponse.status === 401 || invoicesResponse.status === 401) {
-          localStorage.removeItem('proofpay_token')
-          localStorage.removeItem('proofpay_user')
           onNavigate('Login')
           return
         }
@@ -160,7 +161,7 @@ export default function DashboardPage({ onNavigate, userName = 'there' }) {
 
     void loadDashboard()
     return () => controller.abort()
-  }, [onNavigate])
+  }, [onNavigate, isLoaded, isSignedIn, getToken])
 
   const chartData = useMemo(() => {
     const monthly = summary?.monthlyRevenue || summary?.revenueByMonth || []
