@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { useAuth } from '@clerk/react'
 import {
   UserRound,
   Building2,
@@ -96,13 +97,15 @@ export default function ProfilePage() {
 
   // File upload input ref
   const fileInputRef = useRef(null)
+  const { isLoaded: isClerkLoaded, isSignedIn, getToken } = useAuth()
 
   // Load real production stats from backend
   useEffect(() => {
+    if (!isClerkLoaded) return undefined
     let cancelled = false
 
     async function loadStats() {
-      const token = localStorage.getItem('proofpay_token')
+      const token = isSignedIn ? await getToken() : null
       if (!token) return
 
       try {
@@ -128,7 +131,7 @@ export default function ProfilePage() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [isClerkLoaded, isSignedIn, getToken])
 
   const roleName = profile.role
     ? profile.role.charAt(0).toUpperCase() + profile.role.slice(1)

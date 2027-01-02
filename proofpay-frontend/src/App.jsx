@@ -11,7 +11,9 @@ import DashboardPage from './components/DashboardPage'
 import LandingPage from './components/LandingPage'
 import LoginPage from './components/LoginPage'
 import SignupPage from './components/SignupPage'
+import BusinessOnboardingPage from './components/BusinessOnboardingPage'
 import { useEffect, useState } from 'react'
+import { AuthenticateWithRedirectCallback, useAuth } from '@clerk/react'
 import {
   Bell,
   Search,
@@ -21,6 +23,10 @@ import {
   UserRound,
   Settings,
   LogOut,
+  Loader2,
+  Users,
+  FileText,
+  Wallet,
 } from 'lucide-react'
 
 import Sidebar from './components/Sidebar'
@@ -97,8 +103,11 @@ function PlaceholderPage({ page, onNavigate }) {
 function App() {
   const getPageFromUrl = () => {
     const pathname = window.location.pathname
-    if (pathname === '/profile') return 'View Profile'
     const params = new URLSearchParams(window.location.search)
+    if (pathname === '/sso-callback' || params.get('sso-callback') === '1') {
+      return 'SSOCallback'
+    }
+    if (pathname === '/profile') return 'View Profile'
     const p = params.get('page')
     if (p === 'Profile' || p === 'View Profile') return 'View Profile'
     return p || 'Landing'
@@ -109,7 +118,15 @@ function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [topDropdownOpen, setTopDropdownOpen] = useState(false)
 
-  const { profile, fetchProfile } = useProfile()
+  const { isLoaded: isClerkLoaded, isSignedIn } = useAuth()
+  const {
+    profile,
+    fetchProfile,
+    needsOnboarding,
+    profileReady,
+    syncing,
+    signOutUser,
+  } = useProfile()
   const userName = profile.fullName || 'User'
   const userInitials = getInitials(userName)
   const roleName = profile.role
@@ -144,12 +161,9 @@ function App() {
     }
   }
 
-  const handleLogout = () => {
-    localStorage.removeItem('proofpay_token')
-    localStorage.removeItem('proofpay_user')
-    localStorage.removeItem('proofpay-profile')
-    localStorage.removeItem('proofpay-preferences')
+  const handleLogout = async () => {
     setTopDropdownOpen(false)
+    await signOutUser()
     navigate('Landing')
   }
 
@@ -180,19 +194,49 @@ function App() {
     }
   }, [topDropdownOpen])
 
-  // Auth guard — redirect to Login for protected pages if no token exists
-  const publicPages = ['Landing', 'Login', 'Signup']
+  // Clerk Auth guard — protect all private workspace pages and redirect signed-in users away from Login/Signup
+  const publicPages = ['Landing', 'Login', 'Signup', 'SSOCallback']
   useEffect(() => {
-    if (!publicPages.includes(activePage)) {
-      const token = localStorage.getItem('proofpay_token')
-      if (!token) {
-        navigate('Login')
-      }
+    if (!isClerkLoaded) return
+
+    if (!publicPages.includes(activePage) && !isSignedIn) {
+      navigate('Login')
+      return
     }
-  }, [activePage])
+
+    if ((activePage === 'Login' || activePage === 'Signup') && isSignedIn) {
+      navigate('Dashboard')
+    }
+  }, [activePage, isClerkLoaded, isSignedIn])
+
+  if (activePage === 'SSOCallback') {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 text-center">
+        <Loader2 size={32} className="animate-spin text-blue-600" />
+        <p className="mt-3 text-sm font-medium text-slate-600">
+          Completing secure sign-in…
+        </p>
+        <AuthenticateWithRedirectCallback
+          signInForceRedirectUrl="/?page=Dashboard"
+          signUpForceRedirectUrl="/?page=Dashboard"
+        />
+      </div>
+    )
+  }
 
   if (activePage === 'Landing') {
     return <LandingPage onNavigate={navigate} />
+  }
+
+  if (!isClerkLoaded) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 text-center">
+        <Loader2 size={30} className="animate-spin text-blue-600" />
+        <p className="mt-3 text-sm font-medium text-slate-500">
+          Loading ProofPay workspace…
+        </p>
+      </div>
+    )
   }
 
   if (activePage === 'Login') {
@@ -209,6 +253,37 @@ function App() {
       <SignupPage
         onNavigate={navigate}
         onSwitchPage={navigate}
+      />
+    )
+  }
+
+  if (!isSignedIn) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 text-center">
+        <Loader2 size={28} className="animate-spin text-blue-600" />
+        <p className="mt-3 text-sm font-medium text-slate-500">
+          Redirecting to sign in…
+        </p>
+      </div>
+    )
+  }
+
+  if (!profileReady || syncing) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 text-center">
+        <Loader2 size={30} className="animate-spin text-blue-600" />
+        <p className="mt-3 text-sm font-medium text-slate-500">
+          Synchronizing your business workspace…
+        </p>
+      </div>
+    )
+  }
+
+  if (needsOnboarding) {
+    return (
+      <BusinessOnboardingPage
+        onComplete={() => navigate('Dashboard')}
+        onNavigate={navigate}
       />
     )
   }

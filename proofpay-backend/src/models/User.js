@@ -1,8 +1,11 @@
-
 const mongoose = require("mongoose");
 
 const userSchema = new mongoose.Schema(
   {
+    clerkUserId: {
+      type: String,
+      trim: true,
+    },
     name: {
       type: String,
       required: true,
@@ -17,13 +20,19 @@ const userSchema = new mongoose.Schema(
     },
     password: {
       type: String,
-      required: true,
+      required: function () {
+        return !this.clerkUserId;
+      },
       select: false,
     },
     // Missing values on legacy users default to true for backward compatibility.
     isEmailVerified: {
       type: Boolean,
       default: true,
+    },
+    isPhoneVerified: {
+      type: Boolean,
+      default: false,
     },
     businessId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -46,6 +55,15 @@ const userSchema = new mongoose.Schema(
     },
   },
   { timestamps: true }
+);
+
+// Uniquely index clerkUserId only when present as a string so existing legacy users without clerkUserId are unaffected.
+userSchema.index(
+  { clerkUserId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { clerkUserId: { $type: "string" } },
+  }
 );
 
 module.exports = mongoose.model("User", userSchema);

@@ -254,11 +254,9 @@ test("1. Complete signup -> OTP email -> verification -> account creation -> /me
   assert.equal(businesses.size, 1);
   assert.equal(pendingRegistrations.size, 0, "PendingRegistration cleaned up after verification");
 
-  // Step 3: Load authenticated profile via /api/auth/me
+  // Step 3: Legacy custom JWT is strictly rejected on protected Clerk routes (/api/auth/me)
   const meRes = await requestJson("GET", "/api/auth/me", null, verifyRes.body.token);
-  assert.equal(meRes.status, 200);
-  assert.equal(meRes.body.user.name, "Aarav Sharma");
-  assert.equal(meRes.body.user.businessName, "Sharma Wholesale");
+  assert.equal(meRes.status, 401);
 
   // Step 4: Duplicate signup blocked with 409
   const dupRes = await requestJson("POST", "/api/auth/signup", signupPayload);

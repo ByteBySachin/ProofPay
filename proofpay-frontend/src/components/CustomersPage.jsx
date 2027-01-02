@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useAuth } from '@clerk/react'
 import {
   ArrowDownToLine,
   ArrowDownUp,
@@ -70,6 +71,7 @@ const avatarTones = [
 ]
 
 export default function CustomersPage() {
+  const { isLoaded, isSignedIn, getToken } = useAuth()
   const [customers, setCustomers] = useState([])
   const [loading, setLoading] = useState(true)
   const [fetchError, setFetchError] = useState('')
@@ -85,7 +87,8 @@ export default function CustomersPage() {
   const [deletingId, setDeletingId] = useState(null)
 
   const fetchCustomers = useCallback(async () => {
-    const token = localStorage.getItem('proofpay_token')
+    if (!isLoaded) return
+    const token = isSignedIn ? await getToken() : null
     if (!token) {
       setFetchError('Please log in to view your customers.')
       setLoading(false)
@@ -110,7 +113,7 @@ export default function CustomersPage() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [isLoaded, isSignedIn, getToken])
 
   useEffect(() => {
     void fetchCustomers()
@@ -229,7 +232,7 @@ export default function CustomersPage() {
       return
     }
 
-    const token = localStorage.getItem('proofpay_token')
+    const token = isSignedIn ? await getToken() : null
     if (!token) {
       setFormError('Your session has expired. Please log in again.')
       return
@@ -269,7 +272,7 @@ export default function CustomersPage() {
     const customerId = customer._id || customer.id
     if (!window.confirm(`Delete ${customer.name}? This cannot be undone.`)) return
 
-    const token = localStorage.getItem('proofpay_token')
+    const token = isSignedIn ? await getToken() : null
     if (!token) return
 
     setDeletingId(customerId)
